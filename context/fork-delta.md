@@ -1,6 +1,6 @@
 # Fork delta
 
-This fork was reviewed against `upstream/main` at `0159b44` on 2026-11-27.
+This fork was reviewed against `upstream/main` at `6a03f33` on 2026-12-19.
 The upstream sync retains four intentional policies and five compatibility or
 regression test adjustments. Other historical fork commits no longer change the
 effective tree.
@@ -18,8 +18,21 @@ selector and reveal-scroll fixes (`#491`, `#493`). Upstream release commits
 through v0.1.99 were reviewed, but their version changes were not imported
 because this fork keeps its own release line.
 
-Rollback point for this sync is the pre-sync fork head `4f5b909`.
-Prior reviewed upstream commit was `0e2d3de` (v0.1.93 + 1).
+Rollback point for this sync is the pre-sync fork head `1ba3aae`.
+Prior reviewed upstream commit was `0159b44` (v0.1.99).
+
+The reviewed delta from `0159b44` through `6a03f33` (v0.1.100 plus `#532`)
+includes the lone-surrogate session-store fix (`#532`, fixing `#531`) and a
+README reorganization (`6646fc1`, `105bd4b`) that moves the user-facing
+contract from `README.md` to `docs/reference.md` and alternate installs to
+`docs/install.md`, adds eleven localized READMEs, and links CLI help to the
+reference. Upstream's v0.1.100 release commit was reviewed, but its version
+changes were not imported because this fork keeps its own release line. The
+fork policy sentences moved with their owners: PATH-only wording now lives in
+`docs/install.md` Quick Start and the short `README.md` paste prompt, the
+hosted-sharing gate in the `docs/reference.md` Export and sharing bullet, and
+the Tailscale opt-in in the `docs/reference.md` Network binding section. The
+localized READMEs are upstream's and are not fork-edited.
 
 ## Retained policies
 
@@ -32,10 +45,11 @@ instead of downloading whichever package version resolves at invocation time.
 
 Keep this policy while the fork is distributed through a reviewed wrapper or
 pinned installation. Its owner is `src/skill.js`; `skills/lavish/SKILL.md` is
-generated from it via `pnpm run build:skill`. `README.md` and
-`test/skill.test.js` describe and verify the policy. Upstream `AGENTS.md` was
-restructured to point at owners instead of restating contracts, so no fork
-sentence remains there; the CLI and README carry the policy.
+generated from it via `pnpm run build:skill`. `docs/install.md`, the short
+`README.md`, and `test/skill.test.js` describe and verify the policy.
+Upstream `AGENTS.md` was restructured to point at owners instead of
+restating contracts, so no fork sentence remains there; the CLI, install
+guide, and short README carry the policy.
 
 Upstream added a `reply --help` line in the same `npx` shape. This sync
 converts all four invocation lines to PATH form. The `upstream` provenance
@@ -50,8 +64,8 @@ and creates a public page by default unless the user supplies a password.
 
 Keep this policy unless the publication boundary changes. Its owner is the
 runtime guidance in `src/cli.js` (home output and `share` command help);
-`test/cli-output.test.js` verifies both. `README.md` carries the matching
-user-facing gate. The generated skill points at that live CLI guidance
+`test/cli-output.test.js` verifies both. `docs/reference.md` carries the
+matching user-facing gate. The generated skill points at that live CLI guidance
 instead of copying it. Upstream's `docs/invariants.md` hosted-sharing section
 needed no fork edit.
 
@@ -67,7 +81,7 @@ The default stays loopback-only because the review server is unauthenticated
 and can read and serve local artifact files. Its owner is the activation gate
 in `src/server.js` (`autoTailscale` requires `LAVISH_AXI_TAILSCALE=1`);
 `test/server.test.js` verifies both the disabled default and the opted-in
-behavior. `src/cli.js` server help, `README.md` Network binding, `src/paths.js`
+behavior. `src/cli.js` server help, `docs/reference.md` Network binding, `src/paths.js`
 comment, and `docs/invariants.md` process-model sentence carry the matching
 runtime, user, and architecture guidance. Upstream `AGENTS.md` no longer states
 the default directly; it points at those owners. `test/server-discovery.test.js`
@@ -145,6 +159,27 @@ where upstream's intermediate commits are absent.
 within `VERSION_BUDGET_MS` (500 ms, or 750 ms on Windows) so a regression back
 to the telemetry-drain path fails directly in tests. This affects test
 assertions only and does not alter runtime behavior.
+
+### Remove Cursor plugin links with unlink, not rm
+
+`src/plugin.js` `linkCursorLocalPlugin` removed its temporary and previous
+directory links with `rmSync(..., { force: true })`. On current Node that
+throws `ERR_FS_EISDIR` for a symlink to a directory, which broke the Windows
+move-aside repair path (reported `unsupported` after a successful swap) and
+left the temporary link behind on rollback. The fork unlinks the link itself
+first and falls back to a recursive `rmSync` only where unlinking a directory
+link is refused. Neither path traverses the link target. Keep until upstream
+removes directory links the same way.
+
+### Retry flaky browser and port cleanup in tests
+
+`test/input-copy-all.browser.test.js` retries its Chrome profile removal
+briefly because a killed Chrome can still flush profile databases when
+cleanup starts (`ENOTEMPTY`). `test/server-discovery.test.js` retries its
+foreign-loopback port probe because a rejected contender can still be
+releasing the pinned address when the probe runs (`EADDRINUSE` cleanup lag,
+not a kept listener). Both retries are bounded and preserve the original
+assertions. Test reliability only.
 
 ## Superseded commits
 

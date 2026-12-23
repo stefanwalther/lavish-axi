@@ -14,6 +14,22 @@ const playbooksPath = process.env.LAVISH_AXI_PLAYBOOKS_MODULE || path.join(repoR
 const { PLAYBOOKS } = await import(pathToFileURL(playbooksPath).href);
 let chromeLaunchState;
 
+// A killed Chrome can still be flushing its profile databases when cleanup starts, which
+// makes a one-shot recursive rm fail with ENOTEMPTY. Retry briefly, then give up quietly:
+// leftover temp dirs are noise, a failed assertion is not.
+async function removeTreeWithRetry(target) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      await rm(target, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = /** @type {{ code?: string }} */ (error)?.code;
+      if (!["ENOTEMPTY", "EBUSY", "EPERM", "EACCES"].includes(code || "") || attempt === 19) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+}
+
 async function chromePath() {
   const candidates = [
     process.env.CHROME_PATH,
@@ -59,7 +75,7 @@ async function headlessChromeState(chrome) {
             reason: `Chrome or Chromium could not launch headless (${result.signal || `exit ${result.status}`})`,
           };
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeTreeWithRetry(root);
   }
   return chromeLaunchState;
 }
@@ -248,7 +264,7 @@ async function runBrowserScenario(t, scenario, fixture, options = {}) {
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
-    await rm(root, { recursive: true, force: true });
+    await removeTreeWithRetry(root);
   }
 }
 

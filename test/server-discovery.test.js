@@ -131,6 +131,23 @@ function closeRaw(server) {
   return new Promise((resolve) => server.close(() => resolve(undefined)));
 }
 
+// A rejected contender can still be releasing the pinned address itself when the probe
+// runs, so a single EADDRINUSE is cleanup lag, not a kept listener. Retry briefly and
+// only fail the probe when the address stays taken.
+async function listenRawWhenFree(host, port) {
+  let lastError;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      return await listenRaw(host, port);
+    } catch (error) {
+      lastError = error;
+      if (/** @type {{ code?: string }} */ (error)?.code !== "EADDRINUSE") throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  throw lastError;
+}
+
 async function health(host, port, query = "") {
   const response = await fetch(`http://${host}:${port}/health${query}`, { signal: AbortSignal.timeout(3000) });
   return response.json();
@@ -453,7 +470,7 @@ test("a foreign loopback listener prevents a pinned server from claiming the sam
       );
       try {
         assert.match(contender.error?.message || "", /loopback.*already in use|already in use.*loopback/i);
-        const available = await listenRaw(otherHost, port);
+        const available = await listenRawWhenFree(otherHost, port);
         await closeRaw(available);
       } finally {
         await contender.server?.close();
