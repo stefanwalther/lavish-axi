@@ -10,6 +10,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -284,6 +285,18 @@ export function linkCursorLocalPlugin(localPluginsDir, pluginRoot, pluginName, o
     createDirectoryLink(operations.symlinkSync || symlinkSync, linkTarget, linkPath, platform);
   const rename = operations.renameSync || renameSync;
   const remove = operations.rmSync || rmSync;
+  // The paths removed here are directory links. `rmSync` without `recursive` refuses a
+  // symlink to a directory on some Node versions (ERR_FS_EISDIR), so unlink the link
+  // itself first and only fall back to a recursive rm for platforms where unlinking a
+  // directory link is refused. Either way the link target is never traversed.
+  const removeLink = (linkPath) => {
+    try {
+      unlinkSync(linkPath);
+    } catch (error) {
+      if (error?.code === "ENOENT") return;
+      remove(linkPath, { force: true, recursive: true });
+    }
+  };
   let existing = null;
   try {
     existing = lstatSync(target);
@@ -309,10 +322,10 @@ export function linkCursorLocalPlugin(localPluginsDir, pluginRoot, pluginName, o
         movedPrevious = true;
       }
       rename(replacement, target);
-      if (movedPrevious) remove(previous, { force: true });
+      if (movedPrevious) removeLink(previous);
     } catch (error) {
       try {
-        remove(replacement, { force: true });
+        removeLink(replacement);
         if (movedPrevious) rename(previous, target);
       } catch {
         // Preserve the original replacement error.
